@@ -7,11 +7,8 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
     private Gtk.ListBox listbox;
     private Granite.Toast toast;
     private Gtk.Stack content;
-    private GuestSettingsView guest;
     private Granite.HeaderLabel my_account_label;
     private Granite.HeaderLabel other_accounts_label;
-    private Gtk.ListBoxRow guest_session_row;
-    private Granite.HeaderLabel full_name_label;
 
     construct {
         var headerbar = new Adw.HeaderBar () {
@@ -62,10 +59,7 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
         var sidebar = new Sidebar ();
         sidebar.append (toolbarview);
 
-        guest = new GuestSettingsView ();
-
         content = new Gtk.Stack ();
-        content.add_named (guest, "guest_session");
 
         toast = new Granite.Toast ("");
         toast.set_default_action (_("Undo"));
@@ -89,48 +83,6 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
         if (sss != null && sss.has_key ("sidebar-position")) {
             var settings = new Settings ("io.elementary.settings");
             settings.bind ("sidebar-position", paned, "position", DEFAULT);
-        }
-
-        //only build the guest session list entry / row when lightDM is the display manager
-        if (get_display_manager () == "lightdm") {
-            var avatar = new Adw.Avatar (32, null, false) {
-                margin_start = 3,
-                margin_end = 3
-            };
-
-            // We want to use the user's accent, not a random color
-            unowned var avatar_context = avatar.get_first_child ();
-            avatar_context.remove_css_class ("color1");
-            avatar_context.remove_css_class ("color2");
-            avatar_context.remove_css_class ("color3");
-            avatar_context.remove_css_class ("color4");
-            avatar_context.remove_css_class ("color5");
-            avatar_context.remove_css_class ("color6");
-            avatar_context.remove_css_class ("color7");
-            avatar_context.remove_css_class ("color8");
-            avatar_context.remove_css_class ("color9");
-            avatar_context.remove_css_class ("color10");
-            avatar_context.remove_css_class ("color11");
-            avatar_context.remove_css_class ("color12");
-            avatar_context.remove_css_class ("color13");
-            avatar_context.remove_css_class ("color14");
-
-            full_name_label = new Granite.HeaderLabel (_("Guest Session")) {
-                size = H3
-            };
-
-            var row_box = new Granite.Box (HORIZONTAL, HALF);
-            row_box.append (avatar);
-            row_box.append (full_name_label);
-
-            guest_session_row = new Gtk.ListBoxRow () {
-                child = row_box,
-                name = "guest_session"
-            };
-
-            update_guest ();
-        } else {
-            debug ("Unsupported display manager found. Guest session settings will be hidden");
         }
 
         if (get_usermanager ().is_loaded) {
@@ -198,10 +150,6 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
             add_user_settings (user);
         }
 
-        if (get_display_manager () == "lightdm") {
-            guest.guest_switch_changed.connect (update_guest);
-        }
-
         //auto select current user row in listbox widget
         listbox.select_row (listbox.get_row_at_index (0));
     }
@@ -257,12 +205,10 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
 
     private void listbox_selected (Gtk.ListBoxRow? user_item) {
         Act.User? user = null;
-        if (user_item != null && user_item.name != "guest_session") {
+        if (user_item != null) {
             user = ((UserItem)user_item).user;
             var username = user.get_user_name ();
             content.set_visible_child_name (username);
-        } else if (user_item != null && user_item.name == "guest_session") {
-            content.set_visible_child_name ("guest_session");
         }
     }
 
@@ -279,10 +225,6 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
                 pos++;
             }
         }
-
-        if (get_display_manager () == "lightdm") {
-            listbox.insert (guest_session_row, pos);
-        }
     }
 
     private void update_headers (Gtk.ListBoxRow row, Gtk.ListBoxRow? before) {
@@ -290,14 +232,6 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
             row.set_header (my_account_label);
         } else if (row == listbox.get_row_at_index (1)) {
             row.set_header (other_accounts_label);
-        }
-    }
-
-    private void update_guest () {
-        if (get_guest_session_state ("show")) {
-            full_name_label.secondary_text = _("Enabled");
-        } else {
-            full_name_label.secondary_text = _("Disabled");
         }
     }
 

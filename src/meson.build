@@ -12,7 +12,6 @@ plug_files = files(
     'Misc/DeltaUser.vala',
     'Misc/UserUtils.vala',
     'Misc/Utils.vala',
-    'Views/GuestSettingsView.vala',
     'Views/MainView.vala',
     'Views/UserSettingsView.vala',
     'Widgets/CropView.vala',

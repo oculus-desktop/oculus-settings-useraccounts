@@ -44,7 +44,6 @@ plug_resources = gnome.compile_resources (
     source_dir: 'data'
 )
 
-subdir('cli')
 subdir('data')
 subdir('src')
 subdir('po')

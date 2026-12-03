@@ -268,61 +268,6 @@ namespace SwitchboardPlugUserAccounts {
         return passwd_handler;
     }
 
-    public static bool get_guest_session_state (string option) {
-        // We only support guest session stuff with lightdm
-        if (get_display_manager () != "lightdm") {
-            return false;
-        }
-
-        string output;
-        int status;
-
-        try {
-            var cli = "%s/guest-session-toggle".printf (Build.PKGDATADIR);
-            Process.spawn_sync (
-                null,
-                {cli, "--%s".printf (option)},
-                Environ.get (),
-                SpawnFlags.SEARCH_PATH,
-                null,
-                out output,
-                null,
-                out status
-            );
-
-            return output == "on\n";
-        } catch (Error e) {
-            warning (e.message);
-            return false;
-        }
-    }
-
-    public static void set_guest_session_state (string option) {
-        // We only support guest session stuff with lightdm
-        if (get_display_manager () != "lightdm") {
-            return;
-        }
-
-        if (get_permission ().allowed) {
-            string output;
-            int status;
-
-            try {
-                var cli = "%s/guest-session-toggle".printf (Build.PKGDATADIR);
-                Process.spawn_sync (null,
-                    {"pkexec", cli, "--%s".printf (option)},
-                    Environ.get (),
-                    SpawnFlags.SEARCH_PATH,
-                    null,
-                    out output,
-                    null,
-                    out status);
-            } catch (Error e) {
-                warning (e.message);
-            }
-        }
-    }
-
     public static unowned string get_display_manager () {
         if (display_manager != null) {
             return display_manager;
