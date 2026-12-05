@@ -138,7 +138,7 @@ namespace SwitchboardPlugUserAccounts {
         if (permission != null)
             return permission;
         try {
-            permission = new Polkit.Permission.sync ("io.elementary.settings.useraccounts.administration", new Polkit.UnixProcess (Posix.getpid ()));
+            permission = new Polkit.Permission.sync ("com.oculusdesktop.settings.useraccounts.administration", new Polkit.UnixProcess (Posix.getpid ()));
             return permission;
         } catch (Error e) {
             critical (e.message);

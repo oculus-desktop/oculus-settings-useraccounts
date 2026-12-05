@@ -6,7 +6,7 @@
   <vendor>elementary</vendor>
   <vendor_url>https://elementary.io/</vendor_url>
 
-  <action id="io.elementary.settings.useraccounts.administration">
+  <action id="com.oculusdesktop.settings.useraccounts.administration">
     <description>Manage user accounts</description>
     <message>Authentication is required to change user data</message>
     <icon_name>system-users</icon_name>
