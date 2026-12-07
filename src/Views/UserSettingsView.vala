@@ -703,7 +703,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             }
         }
 
-        private void change_password (Act.UserPasswordMode mode, string? new_password) {
+        private void change_password (Act.UserPasswordMode mode, string? new_password, string? current_password) {
             if (get_permission ().allowed) {
                 switch (mode) {
                     case Act.UserPasswordMode.REGULAR:
@@ -740,9 +740,36 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                             dialog.response.connect (dialog.destroy);
                         } else {
                             debug ("Setting new password for %s (user context)".printf (user.get_user_name ()));
+                            if (current_password != null) {
+                                update_keyring_password.begin (current_password, new_password);
+                            }
                         }
                     });
                 }
+            }
+        }
+
+        // Saved passwords that are locked with the login password have to follow it. Without this the person is asked for
+        // the old password at the next login (as they are when an administrator changes it).
+        private async void update_keyring_password (string current_password, string new_password) {
+            const string HELPER = "/usr/libexec/oculus-keyring";
+            if (!FileUtils.test (HELPER, FileTest.IS_EXECUTABLE)) {
+                return;
+            }
+
+            var input = new ByteArray ();
+            input.append (current_password.data);
+            input.append ({ 0 });
+            input.append (new_password.data);
+
+            try {
+                var helper = new Subprocess (SubprocessFlags.STDIN_PIPE, HELPER, "change");
+                yield helper.communicate_async (ByteArray.free_to_bytes ((owned) input), null, null, null);
+                if (!helper.get_successful ()) {
+                    warning ("Could not change the password of the saved passwords");
+                }
+            } catch (Error e) {
+                warning ("Could not run %s: %s", HELPER, e.message);
             }
         }
 

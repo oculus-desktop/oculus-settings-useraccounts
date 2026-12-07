@@ -7,10 +7,10 @@ public class SwitchboardPlugUserAccounts.ChangePasswordDialog : Granite.Dialog {
     private bool is_authenticated { get; private set; default = false; }
 
     private ErrorRevealer current_pw_error;
-    private Gtk.Entry current_pw_entry;
+    private Gtk.Entry? current_pw_entry;
 
     public unowned Act.User user { get; construct; }
-    public signal void request_password_change (Act.UserPasswordMode mode, string? new_password);
+    public signal void request_password_change (Act.UserPasswordMode mode, string? new_password, string? current_password);
 
     public ChangePasswordDialog (Gtk.Window parent, Act.User user) {
         Object (
@@ -93,7 +93,9 @@ public class SwitchboardPlugUserAccounts.ChangePasswordDialog : Granite.Dialog {
 
         response.connect ((response_id) => {
             if (response_id == Gtk.ResponseType.OK) {
-                request_password_change (Act.UserPasswordMode.REGULAR, pw_editor.get_password ());
+                // Administrators are not asked for the current password
+                var current_password = current_pw_entry != null ? current_pw_entry.text : null;
+                request_password_change (Act.UserPasswordMode.REGULAR, pw_editor.get_password (), current_password);
             }
 
             destroy ();
