@@ -24,6 +24,8 @@ namespace SwitchboardPlugUserAccounts.Widgets {
         private SimpleAction enable_action;
         private UserUtils utils;
         private DeltaUser delta_user;
+        private string? pending_current_password;
+        private string? pending_new_password;
 #if BIOMETRICS
         private FPUtils fp_utils;
 #endif
@@ -726,27 +728,36 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 if (new_password != null) {
                     // we are going to assume that if a normal user calls this method,
                     // he is authenticated against the PasswdHandler
-                    Passwd.passwd_change_password (get_passwd_handler (), new_password, (h, e) => {
-                        if (e != null) {
-                            var dialog = new Granite.MessageDialog (
-                                _("Unable to change the password for %s").printf (user.get_real_name ()),
-                                e.message,
-                                new ThemedIcon ("dialog-password")
-                            ) {
-                                badge_icon = new ThemedIcon ("dialog-error"),
-                                transient_for = (Gtk.Window) get_root ()
-                            };
-                            dialog.present ();
-                            dialog.response.connect (dialog.destroy);
-                        } else {
-                            debug ("Setting new password for %s (user context)".printf (user.get_user_name ()));
-                            if (current_password != null) {
-                                update_keyring_password.begin (current_password, new_password);
-                            }
-                        }
-                    });
+                    pending_current_password = current_password;
+                    pending_new_password = new_password;
+                    // The C code calls this after we have returned, so it must be a method: Vala frees a closure's
+                    // local variables as soon as this call is over
+                    Passwd.passwd_change_password (get_passwd_handler (), new_password, on_password_changed);
                 }
             }
+        }
+
+        private void on_password_changed (Passwd.Handler handler, Error? e) {
+            if (e != null) {
+                var dialog = new Granite.MessageDialog (
+                    _("Unable to change the password for %s").printf (user.get_real_name ()),
+                    e.message,
+                    new ThemedIcon ("dialog-password")
+                ) {
+                    badge_icon = new ThemedIcon ("dialog-error"),
+                    transient_for = (Gtk.Window) get_root ()
+                };
+                dialog.present ();
+                dialog.response.connect (dialog.destroy);
+            } else {
+                debug ("Setting new password for %s (user context)".printf (user.get_user_name ()));
+                if (pending_current_password != null && pending_new_password != null) {
+                    update_keyring_password.begin (pending_current_password, pending_new_password);
+                }
+            }
+
+            pending_current_password = null;
+            pending_new_password = null;
         }
 
         // Saved passwords that are locked with the login password have to follow it. Without this the person is asked for
