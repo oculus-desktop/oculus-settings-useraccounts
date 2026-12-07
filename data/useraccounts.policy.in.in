@@ -15,7 +15,19 @@
       <allow_inactive>no</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.imply">org.freedesktop.accounts.user-administration</annotate>
+    <annotate key="org.freedesktop.policykit.imply">org.freedesktop.accounts.user-administration @GETTEXT_PACKAGE@.homed-account-type</annotate>
+  </action>
+
+  <action id="@GETTEXT_PACKAGE@.homed-account-type">
+    <description>Change a user's account type</description>
+    <message>Authentication is required to change user data</message>
+    <icon_name>system-users</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@LIBEXECDIR@/oculus-set-homed-admin</annotate>
   </action>
 
 </policyconfig>
