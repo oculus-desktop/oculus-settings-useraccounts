@@ -26,6 +26,8 @@ namespace SwitchboardPlugUserAccounts.Widgets {
         private DeltaUser delta_user;
         private string? pending_current_password;
         private string? pending_new_password;
+        // Keeps this view alive until the password routine calls back, even if the account list is rebuilt meanwhile
+        private UserSettingsView? pending_self;
 #if BIOMETRICS
         private FPUtils fp_utils;
 #endif
@@ -728,6 +730,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 if (new_password != null) {
                     // we are going to assume that if a normal user calls this method,
                     // he is authenticated against the PasswdHandler
+                    pending_self = this;
                     pending_current_password = current_password;
                     pending_new_password = new_password;
                     // The C code calls this after we have returned, so it must be a method: Vala frees a closure's
@@ -758,6 +761,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
 
             pending_current_password = null;
             pending_new_password = null;
+            pending_self = null;
         }
 
         // Saved passwords that are locked with the login password have to follow it. Without this the person is asked for
