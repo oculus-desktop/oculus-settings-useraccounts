@@ -149,9 +149,6 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
         foreach (Act.User user in get_usermanager ().list_users ()) {
             add_user_settings (user);
         }
-
-        //auto select current user row in listbox widget
-        listbox.select_row (listbox.get_row_at_index (0));
     }
 
     private void remove_user () {
@@ -189,7 +186,36 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
         toast.send_notification ();
     }
 
+    private void on_user_loaded (Object object, ParamSpec pspec) {
+        add_user_settings ((Act.User) object);
+    }
+
+    // Users are announced more than once (when accounts-daemon restarts) and before their details have arrived
     private void add_user_settings (Act.User user) {
+        if (!user.is_loaded) {
+            user.notify["is-loaded"].connect (on_user_loaded);
+            return;
+        }
+
+        // While accounts-daemon restarts, users are announced again with their details cleared
+        if (user.get_user_name () == null) {
+            return;
+        }
+
+        // root is announced when something looks it up; it is not an account to manage here
+        if (user.is_system_account ()) {
+            return;
+        }
+
+        var old_page = (UserSettingsView?) content.get_child_by_name (user.get_user_name ());
+        if (old_page != null) {
+            if (old_page.user == user) {
+                return;
+            }
+
+            content.remove (old_page);
+        }
+
         debug ("Adding UserSettingsView Widget for User '%s'".printf (user.get_user_name ()));
         var page = new UserSettingsView (user);
         page.remove_user.connect (remove_user);
@@ -199,8 +225,17 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
     }
 
     private void remove_user_settings (Act.User user) {
+        if (user.get_user_name () == null) {
+            update_listbox ();
+            return;
+        }
+
         debug ("Removing UserSettingsView Widget for User '%s'".printf (user.get_user_name ()));
-        content.remove (content.get_child_by_name (user.get_user_name ()));
+        var page = content.get_child_by_name (user.get_user_name ());
+        if (page != null) {
+            content.remove (page);
+            update_listbox ();
+        }
     }
 
     private void listbox_selected (Gtk.ListBoxRow? user_item) {
@@ -213,6 +248,10 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
     }
 
     private void update_listbox () {
+        var selected = (UserItem?) listbox.get_selected_row ();
+        var selected_name = selected != null ? selected.user.get_user_name () : null;
+        Gtk.ListBoxRow? reselect = null;
+
         while (listbox.get_row_at_index (0) != null) {
             listbox.remove (listbox.get_row_at_index (0));
         }
@@ -225,6 +264,16 @@ public class SwitchboardPlugUserAccounts.Widgets.MainView : Gtk.Box {
                 pos++;
             }
         }
+
+        // The new rows have no selection, and the page shown has to match the highlighted row
+        for (int i = 0; i < pos; i++) {
+            var row = (UserItem) listbox.get_row_at_index (i);
+            if (row.user.get_user_name () == selected_name) {
+                reselect = row;
+            }
+        }
+
+        listbox.select_row (reselect ?? listbox.get_row_at_index (0));
     }
 
     private void update_headers (Gtk.ListBoxRow row, Gtk.ListBoxRow? before) {
