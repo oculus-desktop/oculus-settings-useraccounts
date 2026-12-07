@@ -14,6 +14,7 @@ prefix = get_option('prefix')
 datadir = join_paths(prefix, get_option('datadir'))
 libdir = join_paths(prefix, get_option('libdir'))
 localedir = join_paths(prefix, get_option('localedir'))
+libexecdir = join_paths(prefix, get_option('libexecdir'))
 
 switchboard_dep = dependency('switchboard-3')
 switchboard_plugsdir = switchboard_dep.get_variable('plugsdir', pkgconfig_define: ['libdir', libdir])
@@ -37,6 +38,7 @@ configuration_data = configuration_data()
 configuration_data.set('GETTEXT_PACKAGE', gettext_name)
 configuration_data.set('LOCALEDIR', localedir)
 configuration_data.set('PKGDATADIR', pkgdatadir)
+configuration_data.set('LIBEXECDIR', libexecdir)
 
 plug_resources = gnome.compile_resources (
     'plug_resources',

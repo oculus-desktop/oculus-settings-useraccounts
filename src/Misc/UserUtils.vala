@@ -41,14 +41,80 @@ namespace SwitchboardPlugUserAccounts {
             if (get_permission ().allowed) {
                 if (user.get_account_type () == Act.UserAccountType.STANDARD && new_user_type == 1) {
                     debug ("Setting account type for %s to Administrator".printf (user.get_user_name ()));
-                    user.set_account_type (Act.UserAccountType.ADMINISTRATOR);
+                    set_account_type (Act.UserAccountType.ADMINISTRATOR);
                 } else if (user.get_account_type () == Act.UserAccountType.ADMINISTRATOR
                             && new_user_type == 0 && !is_last_admin (user)) {
                     debug ("Setting account type for %s to Standard".printf (user.get_user_name ()));
-                    user.set_account_type (Act.UserAccountType.STANDARD);
+                    set_account_type (Act.UserAccountType.STANDARD);
                 } else
                     widget.update_account_type ();
             }
+        }
+
+        private void set_account_type (Act.UserAccountType account_type) {
+            if (is_homed_user (user.get_user_name ())) {
+                set_homed_account_type.begin (account_type);
+            } else {
+                user.set_account_type (account_type);
+            }
+        }
+
+        private static bool is_homed_user (string user_name) {
+            try {
+                Bus.get_sync (BusType.SYSTEM).call_sync (
+                    "org.freedesktop.home1", "/org/freedesktop/home1", "org.freedesktop.home1.Manager", "GetHomeByName",
+                    new Variant ("(s)", user_name), null, DBusCallFlags.NONE, -1
+                );
+                return true;
+            } catch (Error e) {
+                debug ("%s is not a systemd-homed account: %s", user_name, e.message);
+                return false;
+            }
+        }
+
+        // accountsservice only edits /etc/group, which does not change the groups of a systemd-homed account
+        private async void set_homed_account_type (Act.UserAccountType account_type) {
+            // The view can be replaced while the helper runs
+            Widgets.UserSettingsView view = widget;
+            Act.User target = user;
+            var type_name = account_type == Act.UserAccountType.ADMINISTRATOR ? "administrator" : "standard";
+
+            try {
+                var helper = new Subprocess (
+                    SubprocessFlags.STDERR_PIPE,
+                    "pkexec", Build.LIBEXECDIR + "/oculus-set-homed-admin", target.get_user_name (), type_name
+                );
+
+                string? errors;
+                yield helper.communicate_utf8_async (null, null, null, out errors);
+
+                if (helper.get_successful ()) {
+                    return;
+                }
+
+                warning ("Unable to change the account type of %s: %s", target.get_user_name (), errors);
+
+                // 126: the authentication dialog was dismissed
+                if (!helper.get_if_exited () || helper.get_exit_status () != 126) {
+                    var dialog = new Granite.MessageDialog.with_image_from_icon_name (
+                        _("Unable to change the account type"),
+                        _("The account was not changed."),
+                        "system-users",
+                        Gtk.ButtonsType.CLOSE
+                    ) {
+                        badge_icon = new ThemedIcon ("dialog-error"),
+                        modal = true,
+                        transient_for = (Gtk.Window?) view.get_root ()
+                    };
+                    dialog.show_error_details (errors ?? "");
+                    dialog.response.connect (dialog.destroy);
+                    dialog.present ();
+                }
+            } catch (Error e) {
+                warning ("Unable to change the account type of %s: %s", target.get_user_name (), e.message);
+            }
+
+            view.update_account_type ();
         }
 
         public void change_language (string new_lang) {

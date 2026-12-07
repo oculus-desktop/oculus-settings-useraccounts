@@ -1,0 +1,76 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Makes a systemd-homed account an administrator or a standard user. Run through pkexec by the accounts settings.
+#
+# accountsservice only edits /etc/group, but a homed account carries its groups in its own record. `homectl update
+# --offline` changes this computer's copy of the record, which needs no password for the home; homed writes it into the
+# home the next time that is opened.
+
+import grp
+import json
+import os
+import pwd
+import subprocess
+import sys
+
+ADMIN_GROUP = "wheel"
+
+
+def fail(message):
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+
+def is_admin(user):
+    return grp.getgrnam(ADMIN_GROUP).gr_gid in os.getgrouplist(user.pw_name, user.pw_gid)
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[2] not in ("administrator", "standard"):
+        fail("usage: oculus-set-homed-admin USER administrator|standard")
+
+    name, make_admin = sys.argv[1], sys.argv[2] == "administrator"
+    if name.startswith("-"):
+        fail("Invalid user name")
+
+    result = subprocess.run(["/usr/bin/userdbctl", "--output=json", "user", "--", name], capture_output=True, text=True)
+    if result.returncode != 0:
+        fail("No such user: " + name)
+
+    record = json.loads(result.stdout)
+    # status is keyed by machine ID
+    if not any(status.get("service") == "io.systemd.Home" for status in record.get("status", {}).values()):
+        fail(name + " is not a systemd-homed account")
+
+    if not make_admin and not any(
+        1000 <= other.pw_uid != 65534 and other.pw_name != name and is_admin(other) for other in pwd.getpwall()
+    ):
+        fail("There would be no administrator left")
+
+    groups = [group for group in record.get("memberOf", []) if group != ADMIN_GROUP]
+    if make_admin:
+        groups.append(ADMIN_GROUP)
+
+    # The empty --member-of= clears the list first
+    arguments = ["/usr/bin/homectl", "update", "--offline", "--no-ask-password", name, "--member-of="]
+    if groups:
+        arguments.append("--member-of=" + ",".join(groups))
+    if subprocess.run(arguments).returncode != 0:
+        sys.exit(1)
+
+    # accountsservice may have added the account to /etc/group as well
+    if not make_admin:
+        with open("/etc/group", encoding="utf-8") as group_file:
+            for line in group_file:
+                fields = line.rstrip("\n").split(":")
+                if fields[0] == ADMIN_GROUP and name in fields[-1].split(","):
+                    if subprocess.run(["/usr/bin/gpasswd", "--delete", name, ADMIN_GROUP]).returncode != 0:
+                        sys.exit(1)
+
+    if is_admin(pwd.getpwnam(name)) != make_admin:
+        fail("The account type did not change")
+
+
+if __name__ == "__main__":
+    main()

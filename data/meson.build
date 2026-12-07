@@ -20,3 +20,9 @@ i18n.merge_file(
     install: true,
     install_dir: datadir / 'metainfo',
 )
+
+install_data(
+    'oculus-set-homed-admin',
+    install_dir: libexecdir,
+    install_mode: 'rwxr-xr-x'
+)
