@@ -54,6 +54,8 @@ typedef enum {
 
 struct PasswdHandler {
         const char *current_password;
+        char       *current_password_copy;
+        gboolean    sent_current_password;
         const char *new_password;
 
         /* Communication with the passwd program */
@@ -445,6 +447,37 @@ io_watch_stdout (GIOChannel *source, GIOCondition condition, PasswdHandler *pass
                 case PASSWD_STATE_RETYPE:
                         /* Passwd is asking for our retyped new password */
 
+                        /* systemd-homed asks for the current password last */
+                        if (!passwd_handler->sent_current_password &&
+                            passwd_handler->current_password != NULL &&
+                            g_str_has_suffix (str->str, "Password: ")) {
+                                g_autofree gchar *line = g_strdup_printf ("%s\n", passwd_handler->current_password);
+
+                                passwd_handler->sent_current_password = TRUE;
+                                g_queue_push_tail (passwd_handler->backend_stdin_queue, g_steal_pointer (&line));
+                                io_queue_pop (passwd_handler->backend_stdin_queue, passwd_handler->backend_stdin);
+
+                                reinit = TRUE;
+                                break;
+                        }
+
+                        /* ...and asks again when it was wrong */
+                        if (passwd_handler->sent_current_password && strstr (str->str, "try again") != NULL) {
+                                g_autoptr(GError) error = g_error_new_literal (PASSWD_ERROR, PASSWD_ERROR_AUTH_FAILED,
+                                                                               _("The current password is not correct"));
+                                PasswdCallback callback = passwd_handler->chpasswd_cb;
+
+                                passwd_handler->changing_password = FALSE;
+                                stop_passwd (passwd_handler);
+                                passwd_handler->backend_state = PASSWD_STATE_ERR;
+
+                                if (callback)
+                                        callback (passwd_handler, error, passwd_handler->chpasswd_cb_data);
+
+                                reinit = TRUE;
+                                break;
+                        }
+
                         if (is_string_complete (str->str,
                                                 "successfully",
                                                 "short",
@@ -565,6 +598,13 @@ io_watch_stdout (GIOChannel *source, GIOCondition condition, PasswdHandler *pass
                                         /* Pop the IO queue, i.e. send new password */
                                         io_queue_pop (passwd_handler->backend_stdin_queue, passwd_handler->backend_stdin);
 
+                                        /* When only authenticating, let the user go on to choose a new password:
+                                         * systemd-homed checks the current one after that */
+                                        if (!passwd_handler->changing_password && passwd_handler->auth_cb)
+                                                passwd_handler->auth_cb (passwd_handler,
+                                                                         NULL,
+                                                                         passwd_handler->auth_cb_data);
+
                                 } else {
 
                                         passwd_handler->backend_state = PASSWD_STATE_AUTH;
@@ -654,6 +694,7 @@ passwd_destroy (PasswdHandler *passwd_handler)
 {
         g_queue_free (passwd_handler->backend_stdin_queue);
         stop_passwd (passwd_handler);
+        g_free (passwd_handler->current_password_copy);
         g_free (passwd_handler);
 }
 
@@ -676,7 +717,9 @@ passwd_authenticate (PasswdHandler *passwd_handler,
         g_queue_foreach (passwd_handler->backend_stdin_queue, (GFunc) g_free, NULL);
         g_queue_clear (passwd_handler->backend_stdin_queue);
 
-        passwd_handler->current_password = current_password;
+        g_free (passwd_handler->current_password_copy);
+        passwd_handler->current_password_copy = g_strdup (current_password);
+        passwd_handler->current_password = passwd_handler->current_password_copy;
         passwd_handler->auth_cb = cb;
         passwd_handler->auth_cb_data = user_data;
 
@@ -704,6 +747,8 @@ passwd_change_password (PasswdHandler *passwd_handler,
         passwd_handler->new_password = new_password;
         passwd_handler->chpasswd_cb = cb;
         passwd_handler->chpasswd_cb_data = user_data;
+
+        passwd_handler->sent_current_password = FALSE;
 
         /* Stop passwd if an error occurred and it is still running */
         if (passwd_handler->backend_state == PASSWD_STATE_ERR) {
