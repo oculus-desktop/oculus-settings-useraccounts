@@ -26,7 +26,7 @@ public class SwitchboardPlugUserAccounts.PinDialog : Granite.Dialog {
         pin_entry = new Gtk.PasswordEntry () { show_peek_icon = true };
         confirm_entry = new Gtk.PasswordEntry () { show_peek_icon = true };
 
-        var explanation = new Gtk.Label (_("Unlock this computer with 6 to 12 digits instead of your password. The PIN only works on this computer, and your password keeps working.")) {
+        var explanation = new Gtk.Label (_("Unlock this computer with 4 to 12 digits instead of your password. The PIN only works on this computer, and your password keeps working.")) {
             wrap = true,
             max_width_chars = 40,
             xalign = 0,
@@ -99,13 +99,13 @@ public class SwitchboardPlugUserAccounts.PinDialog : Granite.Dialog {
         var pin = pin_entry.text;
         string? problem = null;
         if (!is_digits (pin) || pin.length > 12) {
-            problem = _("A PIN is 6 to 12 digits.");
-        } else if (pin.length >= 6 && confirm_entry.text.length >= pin.length && confirm_entry.text != pin) {
+            problem = _("A PIN is 4 to 12 digits.");
+        } else if (pin.length >= 4 && confirm_entry.text.length >= pin.length && confirm_entry.text != pin) {
             problem = _("The PINs do not match.");
         }
 
         show_error (problem);
-        save_button.sensitive = !saving && password_entry.text != "" && pin.length >= 6 && pin.length <= 12
+        save_button.sensitive = !saving && password_entry.text != "" && pin.length >= 4 && pin.length <= 12
             && is_digits (pin) && confirm_entry.text == pin;
     }
 
