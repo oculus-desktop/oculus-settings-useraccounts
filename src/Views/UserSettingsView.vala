@@ -399,6 +399,41 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             if (fp_box != null) {
                 action_area.append (fp_box);
             }
+            // Oculus Desktop: PIN sign-in, for your own account, on computers with a TPM
+            var pin_button = new Gtk.Button.with_label (_("Set Up PIN…"));
+            var remove_pin_button = new Gtk.Button.from_icon_name ("edit-delete-symbolic") {
+                tooltip_text = _("Remove PIN"),
+                visible = false
+            };
+            remove_pin_button.remove_css_class ("image-button");
+
+            var pin_box = new Gtk.Box (HORIZONTAL, 0) {
+                halign = END,
+                margin_end = 6,
+                visible = false
+            };
+            pin_box.add_css_class (Granite.STYLE_CLASS_LINKED);
+            pin_box.append (pin_button);
+            pin_box.append (remove_pin_button);
+
+            pin_button.clicked.connect (() => {
+                var pin_dialog = new PinDialog ((Gtk.Window) this.get_root (), user);
+                pin_dialog.pin_set.connect (() => update_pin.begin (pin_box, pin_button, remove_pin_button));
+                pin_dialog.present ();
+            });
+
+            remove_pin_button.clicked.connect (() => {
+                Pin.remove.begin (user.get_user_name (), (obj, res) => {
+                    Pin.remove.end (res);
+                    update_pin.begin (pin_box, pin_button, remove_pin_button);
+                });
+            });
+
+            if (user == get_current_user ()) {
+                update_pin.begin (pin_box, pin_button, remove_pin_button);
+            }
+
+            action_area.append (pin_box);
             action_area.append (password_button);
             action_area.add_css_class ("buttonbox");
 
@@ -471,6 +506,13 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             });
 
             select_button.clicked.connect (select_from_file);
+        }
+
+        private async void update_pin (Gtk.Box pin_box, Gtk.Button pin_button, Gtk.Button remove_pin_button) {
+            var status = yield Pin.get_status (user.get_user_name ());
+            pin_box.visible = status.available;
+            pin_button.label = status.enrolled ? _("Change PIN…") : _("Set Up PIN…");
+            remove_pin_button.visible = status.enrolled;
         }
 
         private void update_permission () {
@@ -714,6 +756,10 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                         if (new_password != null) {
                             debug ("Setting new password for %s".printf (user.get_user_name ()));
                             user.set_password (new_password, "");
+                            // Oculus Desktop: your own PIN follows your password. Someone else is asked to set theirs up again
+                            if (user == get_current_user ()) {
+                                Pin.update.begin (user.get_user_name (), new_password);
+                            }
                         }
                         break;
                     case Act.UserPasswordMode.NONE:
@@ -756,6 +802,8 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 debug ("Setting new password for %s (user context)".printf (user.get_user_name ()));
                 if (pending_current_password != null && pending_new_password != null) {
                     update_keyring_password.begin (pending_current_password, pending_new_password);
+                    // Oculus Desktop: the PIN follows the password
+                    Pin.update.begin (user.get_user_name (), pending_new_password);
                 }
             }
 
