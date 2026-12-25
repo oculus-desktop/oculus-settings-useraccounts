@@ -52,7 +52,8 @@ namespace SwitchboardPlugUserAccounts {
         public abstract ObjectPath get_default_device () throws GLib.Error;
     }
 
-    private static string[]? installed_languages = null;
+    // Public so that tests can list their own locales
+    public static string[]? installed_languages = null;
 
     public static string[]? get_installed_languages () {
         if (installed_languages != null)
@@ -114,7 +115,7 @@ namespace SwitchboardPlugUserAccounts {
                 continue;
             }
 
-            if (!regions.contains (region) && code == language)
+            if (region != null && code == language && !regions.contains (region))
                 regions.add (region);
         }
 

@@ -184,13 +184,13 @@ static void new_user () {
 }
 
 static void new_user_without_permission () {
-    get_permission ().allowed = false;
+    get_permission ().allow (false);
     var dialog = new NewUserDialog (new Gtk.Window ());
     ((Gtk.Entry) all (dialog, typeof (Gtk.Entry))[0]).text = "Robin Lee";
     var before = Act.UserManager.get_default ().users.length;
     dialog.response (Gtk.ResponseType.OK);
     assert_cmpuint (Act.UserManager.get_default ().users.length, EQ, before);
-    get_permission ().allowed = true;
+    get_permission ().allow (true);
 }
 
 static void change_password_as_admin () {
@@ -218,7 +218,7 @@ static void change_password_as_oneself () {
     if (!can_judge_strength ()) {
         return;
     }
-    get_permission ().allowed = false;
+    get_permission ().allow (false);
     var dialog = new ChangePasswordDialog (new Gtk.Window (), child);
     var change = button (dialog, "Change Password");
     var entries = all (dialog, typeof (Gtk.Entry));
@@ -247,7 +247,7 @@ static void change_password_as_oneself () {
     dialog.request_password_change.connect ((mode, new_password, was) => old = was);
     change.clicked ();
     assert_cmpstr (old, EQ, Passwd.Handler.correct);
-    get_permission ().allowed = true;
+    get_permission ().allow (true);
 }
 
 // Only what the dialog accepts is checked: saving would talk to the real PIN service
@@ -304,29 +304,76 @@ static void crop_avatar () {
     FileUtils.unlink (path);
 }
 
+static void set_up (void* fixture) {
+    var manager = Act.UserManager.get_default ();
+    manager.users.remove_range (0, manager.users.length);
+    foreach (unowned var user in new Act.User[] { admin, child }) {
+        user.locked = false;
+        user.real_name = user == admin ? "Admin" : "Child";
+        user.account_type = user == admin ? Act.UserAccountType.ADMINISTRATOR : Act.UserAccountType.STANDARD;
+        manager.users.add (user);
+    }
+    get_permission ().allow (true);
+}
+
+static void tear_down (void* fixture) {
+    var toplevels = Gtk.Window.get_toplevels ();
+    Gtk.Window[] open = {};
+    for (uint i = 0; i < toplevels.get_n_items (); i++) {
+        open += (Gtk.Window) toplevels.get_item (i);
+    }
+    foreach (unowned var window in open) {
+        window.destroy ();
+    }
+    clear_removal_list ();
+}
+
+// Without polkit there is no permission to hand out, and the program says why
+static void permission_unavailable () {
+    if (Test.subprocess ()) {
+        Polkit.Permission.unavailable = true;
+        get_permission ();
+        return;
+    }
+    Test.trap_subprocess (null, 0, 0);
+    Test.trap_assert_failed ();
+    Test.trap_assert_stderr ("*polkit is not running*");
+}
+
+static Buses buses;
+
 public static int main (string[] args) {
+    buses = new Buses ();
     if (!Gtk.init_check ()) {
+        buses.stop ();
         return 77;
     }
     Test.init (ref args);
     Log.set_always_fatal (LogLevelFlags.LEVEL_ERROR | LogLevelFlags.LEVEL_CRITICAL);
-    Granite.init ();
+    // The subprocess case needs no styling, and has no desktop to ask for it
+    if (!Test.subprocess ()) {
+        Granite.init ();
+    }
 
     admin = new Act.User ("admin", "Admin", ADMINISTRATOR);
     child = new Act.User ("child", "Child");
-    Act.UserManager.get_default ().users.add (admin);
-    Act.UserManager.get_default ().users.add (child);
 
-    Test.add_func ("/usernames", usernames);
-    Test.add_func ("/removal", administrators_and_removal);
-    Test.add_func ("/delta-user", delta_user);
-    Test.add_func ("/user-item", user_item);
-    Test.add_func ("/password-editor", password_editor);
-    Test.add_func ("/new-user", new_user);
-    Test.add_func ("/new-user/not-allowed", new_user_without_permission);
-    Test.add_func ("/change-password/admin", change_password_as_admin);
-    Test.add_func ("/change-password/own", change_password_as_oneself);
-    Test.add_func ("/pin", pin_rules);
-    Test.add_func ("/avatar", crop_avatar);
-    return Test.run ();
+    var suite = new TestSuite ("accounts");
+    suite.add (new TestCase ("usernames", set_up, (fixture) => usernames (), tear_down));
+    suite.add (new TestCase ("removal", set_up, (fixture) => administrators_and_removal (), tear_down));
+    suite.add (new TestCase ("delta-user", set_up, (fixture) => delta_user (), tear_down));
+    suite.add (new TestCase ("user-item", set_up, (fixture) => user_item (), tear_down));
+    suite.add (new TestCase ("password-editor", set_up, (fixture) => password_editor (), tear_down));
+    suite.add (new TestCase ("new-user", set_up, (fixture) => new_user (), tear_down));
+    suite.add (new TestCase ("new-user-not-allowed", set_up, (fixture) => new_user_without_permission (), tear_down));
+    suite.add (new TestCase ("change-password-admin", set_up, (fixture) => change_password_as_admin (), tear_down));
+    suite.add (new TestCase ("change-password-own", set_up, (fixture) => change_password_as_oneself (), tear_down));
+    suite.add (new TestCase ("pin", set_up, (fixture) => pin_rules (), tear_down));
+    suite.add (new TestCase ("avatar", set_up, (fixture) => crop_avatar (), tear_down));
+    suite.add (new TestCase ("permission-unavailable", (fixture) => {}, (fixture) => permission_unavailable (),
+                            (fixture) => {}));
+    TestSuite.get_root ().add_suite ((owned) suite);
+    var result = Test.run ();
+    buses.stop ();
+    return result;
 }

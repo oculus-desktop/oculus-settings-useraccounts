@@ -6,6 +6,8 @@
 // PIN sign-in, through the oculus-pin service (see oculus-desktop/oculus-keyring)
 namespace SwitchboardPlugUserAccounts.Pin {
     private const string SOCKET_PATH = "/run/oculus-pin.sock";
+    // Set by tests to use a stand-in service instead
+    public string? socket_path;
 
     public struct Status {
         bool available;
@@ -15,7 +17,7 @@ namespace SwitchboardPlugUserAccounts.Pin {
     // Sends the fields NUL separated and returns the reply's fields
     private async string[] request (string[] fields) throws Error {
         var client = new SocketClient ();
-        var connection = yield client.connect_async (new UnixSocketAddress (SOCKET_PATH), null);
+        var connection = yield client.connect_async (new UnixSocketAddress (socket_path ?? SOCKET_PATH), null);
 
         var message = new ByteArray ();
         for (int i = 0; i < fields.length; i++) {

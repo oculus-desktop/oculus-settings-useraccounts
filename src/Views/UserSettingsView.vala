@@ -19,7 +19,8 @@
 
 namespace SwitchboardPlugUserAccounts.Widgets {
     public class UserSettingsView : Switchboard.SettingsPage {
-        public weak Act.User user { get; construct; }
+        // Owned: a removed account's page can still hear about permission changes until it is gone
+        public Act.User user { get; construct; }
 
         private SimpleAction enable_action;
         private UserUtils utils;
@@ -55,6 +56,10 @@ namespace SwitchboardPlugUserAccounts.Widgets {
         private Gee.HashMap<string, string>? default_regions;
 
         public signal void remove_user ();
+
+        private const string KEYRING_HELPER = "/usr/libexec/oculus-keyring";
+        // Set by tests so that the real helper is never run
+        public static string? keyring_helper;
 
         private const string NO_PERMISSION_STRING = _("You do not have permission to change this");
         private const string CURRENT_USER_STRING = _("You cannot change this for the currently active user");
@@ -783,8 +788,8 @@ namespace SwitchboardPlugUserAccounts.Widgets {
         // Saved passwords that are locked with the login password have to follow it. Without this the person is asked for
         // the old password at the next login (as they are when an administrator changes it).
         private async void update_keyring_password (string current_password, string new_password) {
-            const string HELPER = "/usr/libexec/oculus-keyring";
-            if (!FileUtils.test (HELPER, FileTest.IS_EXECUTABLE)) {
+            var program = keyring_helper ?? KEYRING_HELPER;
+            if (!FileUtils.test (program, FileTest.IS_EXECUTABLE)) {
                 return;
             }
 
@@ -794,13 +799,13 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             input.append (new_password.data);
 
             try {
-                var helper = new Subprocess (SubprocessFlags.STDIN_PIPE, HELPER, "change");
+                var helper = new Subprocess (SubprocessFlags.STDIN_PIPE, program, "change");
                 yield helper.communicate_async (ByteArray.free_to_bytes ((owned) input), null, null, null);
                 if (!helper.get_successful ()) {
                     warning ("Could not change the password of the saved passwords");
                 }
             } catch (Error e) {
-                warning ("Could not run %s: %s", HELPER, e.message);
+                warning ("Could not run %s: %s", program, e.message);
             }
         }
 
