@@ -64,7 +64,14 @@ namespace Act {
         [CCode (cname = "fake_user_change_automatic_login")]
         public void set_automatic_login (bool value) { automatic_login = value; changed (); }
         [CCode (cname = "fake_user_change_password_mode")]
-        public void set_password_mode (UserPasswordMode value) { password_mode = value; changed (); }
+        public void set_password_mode (UserPasswordMode value) {
+            // Changing the mode also unlocks the account
+            if (value != password_mode) {
+                locked = false;
+            }
+            password_mode = value;
+            changed ();
+        }
         [CCode (cname = "fake_user_change_icon_file")]
         public void set_icon_file (string value) { icon_file = value; }
     }

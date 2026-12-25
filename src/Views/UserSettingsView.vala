@@ -715,10 +715,10 @@ namespace SwitchboardPlugUserAccounts.Widgets {
 
             user.set_locked (!value.get_boolean ());
 
+            // Locking leaves the password mode alone: AccountsService unlocks an account whose mode is changed. It turns
+            // automatic login off for a locked account itself.
             if (value.get_boolean ()) {
                 user.set_automatic_login (false);
-            } else {
-                user.set_password_mode (REGULAR);
             }
         }
 

@@ -298,6 +298,12 @@ static void account_lock () {
     page.view.activate_action_variant ("user.enable", null);
     assert_false (alex.locked);
     assert_true (button (page.view, "Change Password…").sensitive);
+
+    // An account still waiting for its password stays locked, and still has to set one once it is enabled
+    alex.password_mode = Act.UserPasswordMode.SET_AT_LOGIN;
+    page.view.activate_action_variant ("user.enable", null);
+    assert_true (alex.locked);
+    assert_true (alex.password_mode == Act.UserPasswordMode.SET_AT_LOGIN);
 }
 
 static void without_permission () {
