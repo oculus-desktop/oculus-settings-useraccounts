@@ -1,0 +1,2 @@
+# The password strength check needs its dictionary, which the build requirements do not pull in
+cracklib-dicts
