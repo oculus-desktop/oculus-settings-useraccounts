@@ -18,7 +18,7 @@
 */
 
 namespace SwitchboardPlugUserAccounts.Widgets {
-    public class UserSettingsView : Gtk.Box {
+    public class UserSettingsView : Switchboard.SettingsPage {
         public weak Act.User user { get; construct; }
 
         private SimpleAction enable_action;
@@ -34,7 +34,6 @@ namespace SwitchboardPlugUserAccounts.Widgets {
         private Gtk.ListStore language_store;
         private Gtk.ListStore region_store;
 
-        private Adw.Avatar avatar;
         private Granite.HeaderLabel autologin_label;
         private Granite.HeaderLabel lang_label;
         private Granite.HeaderLabel user_type_label;
@@ -47,7 +46,6 @@ namespace SwitchboardPlugUserAccounts.Widgets {
         private Gtk.ComboBox region_box;
         private Gtk.Button language_button;
         private Gtk.Switch autologin_switch;
-        private Gtk.Switch lock_switch;
         private Gtk.InfoBar infobar;
         private Gtk.Popover avatar_popover;
 
@@ -63,11 +61,12 @@ namespace SwitchboardPlugUserAccounts.Widgets {
         private const string LAST_ADMIN_STRING = _("You cannot remove the last administrator's privileges");
 
         public UserSettingsView (Act.User user) {
-            Object (user: user);
-        }
-
-        class construct {
-            set_css_name ("settingspage");
+            Object (
+                activatable: true,
+                title: user.get_real_name (),
+                user: user,
+                with_avatar: true
+            );
         }
 
         construct {
@@ -90,8 +89,6 @@ namespace SwitchboardPlugUserAccounts.Widgets {
 #endif
 
             default_regions = get_default_regions ();
-
-            avatar = new Adw.Avatar (48, user.real_name, true);
 
             var remove_button = new Gtk.Button () {
                 child = new Gtk.Label (_("Remove")) {
@@ -118,10 +115,9 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             };
             avatar_popover.add_css_class (Granite.STYLE_CLASS_MENU);
 
+            // The header's picture and name cannot be edited, so both are changed from here
             var avatar_button = new Gtk.MenuButton () {
-                child = avatar,
-                halign = END,
-                has_frame = false,
+                label = _("Change Picture"),
                 popover = avatar_popover
             };
 
@@ -129,11 +125,9 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 hexpand = true,
                 valign = Gtk.Align.CENTER
             };
-            full_name_entry.add_css_class (Granite.STYLE_CLASS_H3_LABEL);
             full_name_entry.activate.connect (() => {
                 utils.change_full_name (full_name_entry.get_text ().strip ());
             });
-
 
             full_name_lock = new Gtk.Image.from_icon_name ("changes-prevent-symbolic") {
                 margin_start = 6,
@@ -141,33 +135,22 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             };
             full_name_lock.add_css_class (Granite.CssClass.DIM);
 
-            lock_switch = new Gtk.Switch () {
-                action_name = "user.enable",
-                tooltip_text = _("Account Lock"),
-                valign = CENTER
+            unowned var lock_switch = status_switch;
+            lock_switch.action_name = "user.enable";
+            lock_switch.tooltip_text = _("Account Lock");
+
+            var full_name_label = new Granite.HeaderLabel (_("Full name")) {
+                mnemonic_widget = full_name_entry
             };
 
-            var header_area = new Gtk.Grid () {
-                halign = CENTER
-            };
-            header_area.attach (avatar_button, 0, 0);
-            header_area.attach (full_name_entry, 1, 0);
-            header_area.attach (full_name_lock, 2, 0);
-            header_area.attach (lock_switch, 3, 0);
-            header_area.add_css_class ("header-area");
+            var full_name_row = new Gtk.Box (HORIZONTAL, 6);
+            full_name_row.append (full_name_entry);
+            full_name_row.append (full_name_lock);
+            full_name_row.append (avatar_button);
 
-            var end_widget = new Gtk.WindowControls (END) {
-                valign = START
-            };
-
-            var headerbar = new Gtk.CenterBox () {
-                center_widget = header_area,
-                end_widget = end_widget
-            };
-
-            var window_handle = new Gtk.WindowHandle () {
-                child = headerbar
-            };
+            var full_name_box = new Gtk.Box (VERTICAL, 6);
+            full_name_box.append (full_name_label);
+            full_name_box.append (full_name_row);
 
             user_type_dropdown = new Gtk.ComboBoxText () {
                 hexpand = true
@@ -278,7 +261,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             autologin_box.append (autologin_label);
             autologin_box.append (autologin_switch);
 
-            Gtk.Box fp_box;
+            Gtk.Box? fp_box = null;
 #if BIOMETRICS
             if (fp_utils != null) {
                 fingerprint_button = new Gtk.Button.with_label (_("Set Up Fingerprint…")) {
@@ -291,10 +274,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 };
                 remove_fp_button.remove_css_class ("image-button");
 
-                fp_box = new Gtk.Box (HORIZONTAL, 0) {
-                    halign = END,
-                    margin_end = 6
-                };
+                fp_box = new Gtk.Box (HORIZONTAL, 0);
                 fp_box.add_css_class (Granite.STYLE_CLASS_LINKED);
                 fp_box.append (fingerprint_button);
                 fp_box.append (remove_fp_button);
@@ -333,7 +313,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             }
 #endif
 
-            password_button = new Gtk.Button.with_label (_("Change Password…"));
+            password_button = add_button (_("Change Password…"));
             password_button.clicked.connect (() => {
                 var permission = get_permission ();
                 if (user == get_current_user () && permission.allowed) {
@@ -349,9 +329,8 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 change_password_dialog.request_password_change.connect (change_password);
             });
 
-            var remove_user_button = new Gtk.Button.with_label (_("Remove Account")) {
-                sensitive = false
-            };
+            var remove_user_button = add_start_button (_("Remove Account"));
+            remove_user_button.sensitive = false;
             remove_user_button.add_css_class (Granite.CssClass.DESTRUCTIVE);
             remove_user_button.clicked.connect (() => remove_user ());
 
@@ -359,6 +338,12 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 margin_start = 6
             };
             remove_lock.add_css_class (Granite.STYLE_CLASS_DIM_LABEL);
+
+            // The action bar only takes buttons, so the lock that says why this one is disabled goes inside it
+            var remove_content = new Gtk.Box (HORIZONTAL, 0);
+            remove_content.append (new Gtk.Label (_("Remove Account")));
+            remove_content.append (remove_lock);
+            remove_user_button.child = remove_content;
 
             var lock_button = new Gtk.LockButton (get_permission ());
 
@@ -373,32 +358,6 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             infobar.add_action_widget (lock_button, 0);
             infobar.add_child (infobar_label);
 
-            var content_box = new Gtk.Box (VERTICAL, 24);
-            content_box.append (infobar);
-            content_box.append (user_type_box);
-            content_box.append (language_box);
-            content_box.append (autologin_box);
-
-            var content_area = new Adw.Clamp () {
-                child = content_box,
-                maximum_size = 600,
-                tightening_threshold = 600,
-                vexpand = true
-            };
-            content_area.add_css_class ("content-area");
-
-            var action_area = new Gtk.Box (HORIZONTAL, 0) {
-                margin_top = 12,
-                margin_end = 12,
-                margin_bottom = 12,
-                margin_start = 12
-            };
-            action_area.append (remove_user_button);
-            action_area.append (remove_lock);
-            action_area.append (new Gtk.Grid () { hexpand = true });
-            if (fp_box != null) {
-                action_area.append (fp_box);
-            }
             // Oculus Desktop: PIN sign-in, for your own account, on computers with a TPM
             var pin_button = new Gtk.Button.with_label (_("Set Up PIN…"));
             var remove_pin_button = new Gtk.Button.from_icon_name ("edit-delete-symbolic") {
@@ -408,8 +367,6 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             remove_pin_button.remove_css_class ("image-button");
 
             var pin_box = new Gtk.Box (HORIZONTAL, 0) {
-                halign = END,
-                margin_end = 6,
                 visible = false
             };
             pin_box.add_css_class (Granite.STYLE_CLASS_LINKED);
@@ -433,25 +390,31 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 update_pin.begin (pin_box, pin_button, remove_pin_button);
             }
 
-            action_area.append (pin_box);
-            action_area.append (password_button);
-            action_area.add_css_class ("buttonbox");
+            var sign_in_row = new Gtk.Box (HORIZONTAL, 6);
+            if (fp_box != null) {
+                sign_in_row.append (fp_box);
+            }
+            sign_in_row.append (pin_box);
 
-            var size_group = new Gtk.SizeGroup (HORIZONTAL);
-            size_group.add_widget (header_area);
-            size_group.add_widget (content_area);
+            var sign_in_box = new Gtk.Box (VERTICAL, 6);
+            sign_in_box.append (new Granite.HeaderLabel (_("Sign-in")));
+            sign_in_box.append (sign_in_row);
 
-            var scrolled = new Gtk.ScrolledWindow () {
-                child = content_area,
-                hscrollbar_policy = NEVER
-            };
+            // Without a fingerprint reader there is only the PIN, which not every computer or account has
+            if (fp_box == null) {
+                pin_box.bind_property ("visible", sign_in_box, "visible", SYNC_CREATE);
+            }
 
-            var box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
-            box.append (window_handle);
-            box.append (scrolled);
-            box.append (action_area);
+            var content_box = new Gtk.Box (VERTICAL, 24);
+            content_box.append (infobar);
+            content_box.append (full_name_box);
+            content_box.append (user_type_box);
+            content_box.append (language_box);
+            content_box.append (autologin_box);
+            content_box.append (sign_in_box);
 
-            append (box);
+            child = content_box;
+            show_end_title_buttons = true;
 
             update_ui ();
             update_permission ();
@@ -478,7 +441,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 enable_action.set_enabled (true);
 
                 remove_user_button.sensitive = true;
-                action_area.remove (remove_lock);
+                remove_content.remove (remove_lock);
             }
 
             get_permission ().notify["allowed"].connect (update_permission);
@@ -549,7 +512,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
 
             if (current_user || allowed) {
                 full_name_entry.sensitive = true;
-                full_name_lock.set_opacity (0);
+                full_name_lock.visible = false;
 
                 password_button.sensitive = !user_locked;
 
@@ -574,6 +537,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 }
             } else {
                 full_name_entry.sensitive = false;
+                full_name_lock.visible = true;
 
                 if (!current_user) {
                     lang_label.secondary_text = NO_PERMISSION_STRING;
@@ -591,7 +555,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
 
             // Checking delta_user icon file doesn't seem to always update correctly
             try {
-                avatar.custom_image = Gdk.Texture.from_filename (user.get_icon_file ());
+                avatar_paintable = Gdk.Texture.from_filename (user.get_icon_file ());
             } catch (Error e) {
                 critical ("couldn't load avatar");
             }
@@ -623,6 +587,10 @@ namespace SwitchboardPlugUserAccounts.Widgets {
 
         public void update_real_name () {
             full_name_entry.set_text (user.get_real_name ());
+            title = user.get_real_name ();
+            description = user == get_current_user () ?
+                _("Change your name, picture, password and sign-in options.") :
+                _("Change how %s signs in and what they can do.").printf (title);
         }
 
         public void update_account_type () {
