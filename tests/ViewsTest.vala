@@ -304,6 +304,34 @@ static void account_lock () {
     page.view.activate_action_variant ("user.enable", null);
     assert_true (alex.locked);
     assert_true (alex.password_mode == Act.UserPasswordMode.SET_AT_LOGIN);
+
+    // Enabling it asks for a password, and cancelling leaves it locked
+    page.view.activate_action_variant ("user.enable", null);
+    assert_true (alex.locked);
+    var dialog = (ChangePasswordDialog) toplevel (typeof (ChangePasswordDialog));
+    assert_cmpstr (dialog.reason, EQ, "This account has no password. Set one to enable it.");
+    dialog.response (Gtk.ResponseType.CANCEL);
+    settle ();
+    assert_true (alex.locked);
+
+    // The password that is set enables it
+    page.view.activate_action_variant ("user.enable", null);
+    dialog = (ChangePasswordDialog) toplevel (typeof (ChangePasswordDialog));
+    dialog.request_password_change (Act.UserPasswordMode.REGULAR, "new-for-alex", null);
+    assert_false (alex.locked);
+    assert_cmpstr (alex.password, EQ, "new-for-alex");
+    assert_false (alex.automatic_login);
+    dialog.destroy ();
+    settle ();
+
+    // systemd-homed accounts are enabled as they are
+    services.home.set_homed (alex.user_name);
+    alex.password_mode = Act.UserPasswordMode.SET_AT_LOGIN;
+    page.view.activate_action_variant ("user.enable", null);
+    assert_true (alex.locked);
+    page.view.activate_action_variant ("user.enable", null);
+    assert_false (alex.locked);
+    services.home.set_homed (null);
 }
 
 static void without_permission () {

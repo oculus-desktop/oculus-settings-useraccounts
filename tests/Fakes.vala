@@ -52,7 +52,12 @@ namespace Act {
 
         // Like AccountsService, a change is stored and then announced
         [CCode (cname = "fake_user_set_password")]
-        public void set_password (string new_password, string hint) { password = new_password; }
+        public void set_password (string new_password, string hint) {
+            password = new_password;
+            password_mode = UserPasswordMode.REGULAR;
+            locked = false;
+            changed ();
+        }
         [CCode (cname = "fake_user_set_locked")]
         public void set_locked (bool value) { locked = value; changed (); }
         [CCode (cname = "fake_user_change_real_name")]

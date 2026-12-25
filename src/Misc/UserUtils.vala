@@ -59,7 +59,7 @@ namespace SwitchboardPlugUserAccounts {
             }
         }
 
-        private static bool is_homed_user (string user_name) {
+        public static bool is_homed_user (string user_name) {
             try {
                 Bus.get_sync (BusType.SYSTEM).call_sync (
                     "org.freedesktop.home1", "/org/freedesktop/home1", "org.freedesktop.home1.Manager", "GetHomeByName",

@@ -579,7 +579,7 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             }
 
             var user_locked = user.get_locked ();
-            if (enable_action.state == user_locked) {
+            if (enable_action.state.get_boolean () == user_locked) {
                 enable_action.set_state (!user_locked);
             }
 
@@ -713,6 +713,15 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                 }
             }
 
+            // Without a password of its own a classic account cannot be unlocked: usermod refuses to leave an account
+            // that anyone could enter. Setting a password unlocks it, so the administrator is asked for one.
+            if (value.get_boolean () && user.get_password_mode () != Act.UserPasswordMode.REGULAR
+                && !UserUtils.is_homed_user (user.get_user_name ())) {
+                action.set_state (new Variant.boolean (false));
+                enable_with_new_password ();
+                return;
+            }
+
             user.set_locked (!value.get_boolean ());
 
             // Locking leaves the password mode alone: AccountsService unlocks an account whose mode is changed. It turns
@@ -720,6 +729,16 @@ namespace SwitchboardPlugUserAccounts.Widgets {
             if (value.get_boolean ()) {
                 user.set_automatic_login (false);
             }
+        }
+
+        private void enable_with_new_password () {
+            var dialog = new ChangePasswordDialog ((Gtk.Window) this.get_root (), user,
+                                                   _("This account has no password. Set one to enable it."));
+            dialog.request_password_change.connect ((mode, new_password, current_password) => {
+                change_password (mode, new_password, current_password);
+                user.set_automatic_login (false);
+            });
+            dialog.present ();
         }
 
         private void change_password (Act.UserPasswordMode mode, string? new_password, string? current_password) {

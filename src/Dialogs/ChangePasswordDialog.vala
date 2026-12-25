@@ -10,12 +10,15 @@ public class SwitchboardPlugUserAccounts.ChangePasswordDialog : Granite.Dialog {
     private Gtk.Entry? current_pw_entry;
 
     public unowned Act.User user { get; construct; }
+    // Why a password is being asked for, when the person did not choose to change one
+    public string? reason { get; construct; }
     public signal void request_password_change (Act.UserPasswordMode mode, string? new_password, string? current_password);
 
-    public ChangePasswordDialog (Gtk.Window parent, Act.User user) {
+    public ChangePasswordDialog (Gtk.Window parent, Act.User user, string? reason = null) {
         Object (
             transient_for: parent,
-            user: user
+            user: user,
+            reason: reason
         );
     }
 
@@ -28,6 +31,14 @@ public class SwitchboardPlugUserAccounts.ChangePasswordDialog : Granite.Dialog {
         };
 
         is_authenticated = get_permission ().allowed;
+
+        if (reason != null) {
+            form_box.append (new Gtk.Label (reason) {
+                wrap = true,
+                max_width_chars = 40,
+                xalign = 0
+            });
+        }
 
         if (!is_authenticated) {
             var current_pw_label = new Granite.HeaderLabel (_("Current Password"));
