@@ -395,6 +395,11 @@ static void language_and_region () {
 }
 
 static void own_page () {
+    // A page made while already unlocked offers no more
+    var unlocked = new Page (me);
+    assert_false (unlocked.account_type ().sensitive);
+    assert_true (has_text (unlocked.view, "You cannot change this for the currently active user"));
+
     // Pages are made while still locked, then unlocked
     permission ().allow (false);
     var page = new Page (me);

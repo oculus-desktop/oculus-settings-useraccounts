@@ -533,6 +533,10 @@ namespace SwitchboardPlugUserAccounts.Widgets {
                     if (!last_admin && !current_user) {
                         user_type_dropdown.sensitive = true;
                         user_type_label.secondary_text = null;
+                    } else {
+                        // Not yet the case on a page made while already unlocked
+                        user_type_dropdown.sensitive = false;
+                        user_type_label.secondary_text = current_user ? CURRENT_USER_STRING : LAST_ADMIN_STRING;
                     }
                 }
 
